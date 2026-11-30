@@ -15,6 +15,10 @@ dm.config({
 		dell_right = { desc = "Dell Inc. DELL U2722DE 4M6LV83" },
 	},
 
+	-- Workspace to focus when Hyprland starts. A setup (or `default`) can
+	-- override it with its own `start_workspace`.
+	start_workspace = 1,
+
 	-- Window rules active in every setup (any hl.window_rule field works).
 	-- A setup can override one by using the same `name`, or drop it with
 	-- { name = "...", enabled = false }. `monitor = "<alias>"` is resolved to the

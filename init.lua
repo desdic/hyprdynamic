@@ -607,8 +607,9 @@ end
 --- Switch such monitors to one of their own workspaces (preferring the one the
 --- user was on, then one that was on screen), then give focus back to the
 --- workspace the user was on.
-local function fix_visible_workspaces(assigned, snap)
-	local focus = state.focus or snap.focused
+--- `start` (startup only) overrides the workspace the user was on.
+local function fix_visible_workspaces(assigned, snap, start)
+	local focus = start or state.focus or snap.focused
 	for _, entry in ipairs(assigned) do
 		local ws = active_workspace(entry.mon.name)
 		local stray = ws and not ws.special and not ws_in(ws, entry.set) and (ws.is_empty or ws.windows == 0)
@@ -634,13 +635,14 @@ local function fix_visible_workspaces(assigned, snap)
 		end
 	end
 
-	if focus and existing_workspaces()[focus] and ws_ident(active_workspace()) ~= focus then
-		log("restore focus to workspace %s", focus)
+	-- the start workspace may not exist yet: focusing it creates it on its monitor
+	if focus and (focus == start or existing_workspaces()[focus]) and ws_ident(active_workspace()) ~= focus then
+		log("%s workspace %s", focus == start and "focus start" or "restore focus to", focus)
 		focus_workspace(focus)
 	end
 end
 
-local function apply_workspaces(setup, ctx, move)
+local function apply_workspaces(setup, ctx, move, start)
 	clear_rules()
 
 	local opts = state.opts
@@ -688,9 +690,27 @@ local function apply_workspaces(setup, ctx, move)
 	if move then
 		-- let Hyprland finish processing the moves first
 		after(opts.settle_ms or 0, function()
-			fix_visible_workspaces(assigned, snap)
+			fix_visible_workspaces(assigned, snap, start)
+		end)
+	elseif start then
+		after(opts.settle_ms or 0, function()
+			log("focus start workspace %s", start)
+			focus_workspace(start)
 		end)
 	end
+end
+
+--- Workspace to focus on startup: the setup's `start_workspace`, else the
+--- global one. Normalised to our identifier format ("3", "name:x").
+local function start_workspace(setup)
+	local spec = setup.start_workspace
+	if spec == nil then
+		spec = state.config.start_workspace
+	end
+	if spec == nil or spec == false then
+		return nil
+	end
+	return expand_workspaces(spec)[1]
 end
 
 --- Merge global window rules with the setup's: a setup rule whose `name`
@@ -1178,8 +1198,13 @@ function M.apply(opts)
 	local move_ws = state.opts.move_existing
 		and (setup_changed or monitors_changed or opts.startup or (opts.force and not opts.from_config))
 
+	local start = opts.startup and start_workspace(setup) or nil
+	if start then
+		state.focus = start
+	end
+
 	apply_outputs(setup, ctx)
-	apply_workspaces(setup, ctx, move_ws)
+	apply_workspaces(setup, ctx, move_ws, start)
 	local specs = apply_window_rules(setup, ctx)
 
 	state.signature = sig
@@ -1322,6 +1347,20 @@ local function validate(cfg)
 
 	cfg.default = cfg.default or {}
 	cfg.default.name = cfg.default.name or "default"
+
+	local function check_start(where, v)
+		local t = type(v)
+		if v ~= nil and v ~= false and t ~= "number" and t ~= "string" then
+			err("%s.start_workspace must be a workspace number or name", where)
+		elseif t == "string" and v:match("^%s*%d+%s*%-%s*%d+%s*$") then
+			err("%s.start_workspace must be a single workspace, not a range", where)
+		end
+	end
+	check_start("config", cfg.start_workspace)
+	for _, setup in ipairs(cfg.setups) do
+		check_start("setup '" .. setup.name .. "'", setup.start_workspace)
+	end
+	check_start("default", cfg.default.start_workspace)
 
 	local function check_window_rules(where, rules)
 		if rules == nil then

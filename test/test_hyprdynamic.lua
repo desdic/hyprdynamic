@@ -531,6 +531,50 @@ do
 	check("replug: stray ws 11 never focused", not refocused_11)
 end
 
+-- start_workspace: focused on hyprland.start only; setup value overrides the global one
+do
+	local function run(setup_start)
+		reset({ LAPTOP, LG }, {})
+		local m = fresh()
+		sim = {
+			active = { ["eDP-1"] = "8", ["DP-3"] = "3" },
+			owner = { ["3"] = "DP-3", ["8"] = "eDP-1" },
+			focused = "DP-3",
+		}
+		m.config({
+			monitors = { laptop = "Lenovo", lg = "ULTRAGEAR" },
+			start_workspace = 1,
+			setups = {
+				{
+					name = "home",
+					requires = { "lg" },
+					start_workspace = setup_start,
+					workspaces = { lg = { 1, 2, 3 }, laptop = { 8 } },
+				},
+			},
+			default = { workspaces = { laptop = "1-10" } },
+			options = { notify = false, debounce_ms = 0 },
+		})
+		flush()
+		local before = sim.focused .. ":" .. sim.active[sim.focused]
+		handlers["hyprland.start"]()
+		flush()
+		return m, before
+	end
+
+	local m, before = run(nil)
+	check("start ws: config load doesn't jump", before == "DP-3:3")
+	check("start ws: global start focused on LG", sim.focused == "DP-3" and sim.active["DP-3"] == "1")
+	flush()
+	check("start ws: tracked as focus", m._internal.state.focus == "1")
+	handlers["config.reloaded"]()
+	flush()
+	check("start ws: reload doesn't re-focus it", #calls.focus == 1)
+
+	run("8")
+	check("start ws: setup override focused on laptop", sim.focused == "eDP-1" and sim.active["eDP-1"] == "8")
+end
+
 -- hl.monitor() is skipped for a monitor that already runs as configured
 do
 	local LIVE_LG = {
