@@ -58,6 +58,7 @@ See [`example.lua`](example.lua) for a full config.
 | `window_rules[]` | Global window rules, active in every setup. Any `hl.window_rule` field works. |
 | `setups[].window_rules[]` | Added to the global rules. A rule with the same `name` replaces the global one, and `{ name = "x", enabled = false }` turns it off for this setup. |
 | window rule `monitor` | Can be a monitor alias. It's resolved to the real output name, and the rule is skipped while that monitor isn't connected. |
+| `start_workspace` / `setups[].start_workspace` | Workspace to focus when Hyprland starts (`hyprland.start`), e.g. `1` or `"name:music"`. A setup's (or `default`'s) value overrides the global one; `false` turns it off for that setup. Not used on hotplug or config reload. |
 | `setups[].unknown` / `default.unknown` | Spec for connected monitors the setup doesn't configure |
 | `default` | Same shape as a setup, used when nothing matches |
 
@@ -89,6 +90,8 @@ To undo this, hyprdynamic keeps track of the workspace you're on. A focus change
 
 - a monitor that shows an empty workspace that isn't in its `workspaces` list is switched to one that is: the one you were on if it belongs to that monitor, otherwise the first in its list
 - focus goes back to the workspace you were on
+
+On startup, `start_workspace` (if set) takes the place of the workspace you were on.
 
 This happens whenever open workspaces are moved: on startup, on a setup or monitor change, and on `apply({ force = true })`. Set `move_existing = false` to turn it off along with the moves.
 
